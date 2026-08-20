@@ -1,0 +1,23 @@
+{
+  "name": "@midnight/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@midnight/compact-contracts": "workspace:*",
+    "@midnight-ntwrk/compact-runtime": "^0.15.0",
+    "@midnight-ntwrk/midnight-js-contracts": "^0.1.0",
+    "@midnight-ntwrk/midnight-js-types": "^0.1.0",
+    "@midnight-ntwrk/wallet-api": "^0.1.0",
+    "rxjs": "^7.8.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.5"
+  }
+}

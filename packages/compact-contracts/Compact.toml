@@ -1,0 +1,11 @@
+[package]
+name = "privacy-verifier"
+version = "0.1.0"
+edition = "2024"
+
+[compiler]
+target = "wasm32-unknown-unknown"
+optimization-level = "z"
+
+[dependencies]
+CompactStandardLibrary = { version = "0.2.0" }

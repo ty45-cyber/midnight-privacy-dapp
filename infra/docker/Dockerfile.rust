@@ -1,0 +1,27 @@
+# Multi-stage build for Rust microservices
+FROM rust:1.78-slim as builder
+
+WORKDIR /usr/src/app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+
+# Copy workspace metadata and source files
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+
+ARG BIN_NAME
+RUN cargo build --release --bin ${BIN_NAME}
+
+# Final lightweight execution image
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y ca-certificates libssl3 && rm -rf /var/lib/apt/lists/*
+
+ARG BIN_NAME
+ENV BIN_FILE=${BIN_NAME}
+
+WORKDIR /usr/local/bin
+COPY --from=builder /usr/src/app/target/release/${BIN_NAME} .
+
+CMD ["sh", "-c", "./${BIN_FILE}"]

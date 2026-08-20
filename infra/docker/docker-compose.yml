@@ -1,0 +1,114 @@
+version: "3.8"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Database & Caching Services
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: midnight_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: midnight_indexer
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d midnight_indexer"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: midnight_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Midnight Dev Network
+  # ---------------------------------------------------------------------------
+  midnight-node:
+    image: midnightntwrk/local-node:latest
+    container_name: midnight_local_node
+    restart: unless-stopped
+    ports:
+      - "6300:6300" # Proof Server RPC
+      - "9944:9944" # Substrate WebSocket RPC
+    environment:
+      - RUST_LOG=info
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6300/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # Rust Compute Tier
+  # ---------------------------------------------------------------------------
+  api-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.rust
+      args:
+        BIN_NAME: api-gateway
+    container_name: midnight_api_gateway
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - REDIS_URL=redis://redis:6379
+      - RUST_LOG=info,api_gateway=debug
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  indexer:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.rust
+      args:
+        BIN_NAME: indexer
+    container_name: midnight_indexer
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgres://postgres:password@postgres:5432/midnight_indexer
+      - MIDNIGHT_NODE_URL=http://midnight-node:6300
+      - RUST_LOG=info,indexer=debug
+    depends_on:
+      postgres:
+        condition: service_healthy
+      midnight-node:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Frontend Interface Tier
+  # ---------------------------------------------------------------------------
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+    container_name: midnight_web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8080
+      - NEXT_PUBLIC_MIDNIGHT_NODE_URL=http://localhost:6300
+    depends_on:
+      - api-gateway
+      - midnight-node
+
+volumes:
+  pgdata:

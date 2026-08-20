@@ -1,0 +1,54 @@
+pragma language_version >= 0.2.0;
+
+import CompactStandardLibrary;
+
+export enum VerificationStatus {
+  Unverified,
+  Verified,
+  Revoked
+}
+
+// Dual-Ledger State: Public variables visible on-chain
+export ledger state {
+  status: VerificationStatus,
+  commitmentRoot: Bytes[32],
+  sequenceNonce: Uint<64>,
+  authorityPublicKey: Bytes[32]
+}
+
+// Private Witnesses: Evaluated exclusively on the client during proof creation
+witness getSecretKey(): Bytes[32];
+witness getProofSalt(): Bytes[32];
+
+/**
+ * Executes state transition while proving knowledge of private secret
+ * without exposing raw keys or salts on-chain.
+ */
+export circuit verifyAndTransition(
+  targetCommitment: Bytes[32]
+): Void {
+  // 1. Fetch private witnesses from local storage/wallet
+  const sk = getSecretKey();
+  const salt = getSaltWitness();
+
+  // 2. Compute local commitment inside client ZK circuit
+  const localCommitment = persistentHash<Vector<2, Bytes[32]>>([sk, salt]);
+
+  // 3. Assert constraint against public ledger state
+  assert(
+    localCommitment == state.commitmentRoot,
+    "ZK-Proof Failure: Derived commitment does not match public ledger root"
+  );
+
+  // 4. Update public ledger state transition
+  state.commitmentRoot = targetCommitment;
+  state.sequenceNonce = state.sequenceNonce + 1;
+  state.status = VerificationStatus.Verified;
+}
+
+/**
+ * Helper function for salt witness extraction
+ */
+circuit getSaltWitness(): Bytes[32] {
+  return getProofSalt();
+}
